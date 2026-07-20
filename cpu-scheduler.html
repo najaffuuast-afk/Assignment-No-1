@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dispatch — CPU Scheduling Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* =====================================================
+     DESIGN TOKENS
+  ===================================================== */
+  :root{
+    --bg:            #0B1120;
+    --surface:       #121A2E;
+    --surface-2:     #182338;
+    --surface-3:     #1E2B45;
+    --border:        #263352;
+    --border-soft:   #1C2740;
+    --ink:           #E7ECF5;
+    --muted:         #8B96AC;
+    --muted-2:       #5E6A85;
+
+    --cyan:          #4FD1C5;
+    --amber:         #F5A623;
+    --violet:        #9B8AFB;
+    --rose:          #FB7185;
+    --green:         #34D399;
+    --blue:          #60A5FA;
+
+    --font-display:  'Space Grotesk', sans-serif;
+    --font-body:     'Inter', sans-serif;
+    --font-mono:     'JetBrains Mono', monospace;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+  }
+
+  *,*::before,*::after{ box-sizing:border-box; }
+  html{ scroll-behavior:smooth; }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--font-body);
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{ font-family:var(--font-display); margin:0; letter-spacing:-0.01em; }
+  p{ margin:0; }
+  button{ font-family:inherit; cursor:pointer; }
+  input{ font-family:var(--font-mono); }
+
+  a{ color:var(--cyan); }
+
+  ::selection{ background:var(--cyan); color:#04231F; }
+
+  :focus-visible{
+    outline:2px solid var(--cyan);
+    outline-offset:2px;
+    border-radius:4px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important; }
+  }
+
+  .wrap{ max-width:1140px; margin:0 auto; padding:0 28px; }
+
+  /* =====================================================
+     HERO
+  ===================================================== */
+  .hero{
+    position:relative;
+    padding:88px 0 64px;
+    border-bottom:1px solid var(--border-soft);
+    background:
+      radial-gradient(650px 320px at 82% -10%, rgba(79,209,197,0.12), transparent 60%),
+      radial-gradient(500px 260px at 10% 0%, rgba(155,138,251,0.10), transparent 60%);
+    overflow:hidden;
+  }
+  .eyebrow{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--cyan);
+    background:rgba(79,209,197,0.08);
+    border:1px solid rgba(79,209,197,0.28);
+    padding:6px 12px;
+    border-radius:999px;
+  }
+  .eyebrow::before{
+    content:"";
+    width:6px; height:6px; border-radius:50%;
+    background:var(--cyan);
+    box-shadow:0 0 0 3px rgba(79,209,197,0.18);
+  }
+  .hero h1{
+    margin-top:22px;
+    font-size:clamp(34px, 5vw, 56px);
+    font-weight:700;
+    max-width:15ch;
+    color:#fff;
+  }
+  .hero .lede{
+    margin-top:18px;
+    max-width:56ch;
+    font-size:17px;
+    color:var(--muted);
+  }
+  .hero .lede strong{ color:var(--ink); font-weight:600; }
+
+  /* Ambient decorative timeline in hero */
+  .hero-strip{
+    margin-top:44px;
+    border:1px solid var(--border);
+    background:var(--surface);
+    border-radius:var(--radius-lg);
+    padding:18px 20px 16px;
+  }
+  .hero-strip-label{
+    display:flex; justify-content:space-between; align-items:baseline;
+    font-family:var(--font-mono); font-size:11px; color:var(--muted-2);
+    text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;
+  }
+  .hero-strip-label span.live{ color:var(--green); }
+  .hero-track{
+    display:flex; height:38px; border-radius:8px; overflow:hidden; gap:2px;
+  }
+  .hero-track div{
+    height:100%;
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--font-mono); font-size:11px; font-weight:600; color:#04121A;
+    animation:growIn 900ms cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes growIn{
+    from{ transform:scaleX(0); opacity:0; }
+    to{ transform:scaleX(1); opacity:1; }
+  }
+
+  /* =====================================================
+     PANEL / TABS
+  ===================================================== */
+  main{ padding:56px 0 100px; }
+
+  .section-head{ margin-bottom:28px; }
+  .section-head h2{ font-size:24px; color:#fff; }
+  .section-head p{ color:var(--muted); margin-top:6px; font-size:14.5px; max-width:60ch; }
+
+  .tabs{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    border:1px solid var(--border);
+    background:var(--surface);
+    padding:6px;
+    border-radius:var(--radius-md);
+    margin-bottom:24px;
+  }
+  .tab{
+    flex:1 1 auto;
+    background:transparent;
+    border:none;
+    color:var(--muted);
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    letter-spacing:0.06em;
+    padding:11px 14px;
+    border-radius:7px;
+    transition:background 150ms ease, color 150ms ease;
+    white-space:nowrap;
+  }
+  .tab:hover{ color:var(--ink); background:var(--surface-2); }
+  .tab.active{
+    background:var(--surface-3);
+    color:var(--cyan);
+    box-shadow:inset 0 0 0 1px rgba(79,209,197,0.35);
+  }
+
+  .workspace{
+    display:grid;
+    grid-template-columns:340px 1fr;
+    gap:22px;
+    align-items:start;
+  }
+  @media (max-width:860px){
+    .workspace{ grid-template-columns:1fr; }
+  }
+
+  .card{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius-lg);
+    padding:22px;
+  }
+  .card h3{
+    font-size:13px;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color:var(--muted);
+    font-family:var(--font-mono);
+    margin-bottom:16px;
+    font-weight:600;
+  }
+
+  /* -------- process input table -------- */
+  .process-table{ width:100%; border-collapse:collapse; }
+  .process-table th{
+    text-align:left;
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    color:var(--muted-2);
+    padding:0 6px 8px;
+    font-weight:600;
+  }
+  .process-table td{ padding:4px 6px; }
+  .process-table tr.hide-col{ display:none; }
+  .process-table col.hide-col, th.hide-col{ display:none; }
+
+  .pid-chip{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:34px; height:28px; padding:0 8px;
+    border-radius:6px;
+    font-family:var(--font-mono); font-size:12px; font-weight:700;
+    color:#04121A;
+  }
+
+  .num-input{
+    width:100%;
+    background:var(--surface-2);
+    border:1px solid var(--border);
+    color:var(--ink);
+    border-radius:6px;
+    padding:6px 8px;
+    font-size:13px;
+  }
+  .num-input:hover{ border-color:var(--muted-2); }
+
+  .remove-btn{
+    background:transparent;
+    border:1px solid var(--border);
+    color:var(--muted);
+    width:28px; height:28px;
+    border-radius:6px;
+    font-size:14px;
+    line-height:1;
+    transition:all 150ms ease;
+  }
+  .remove-btn:hover{ color:var(--rose); border-color:var(--rose); }
+
+  .add-btn{
+    margin-top:12px;
+    width:100%;
+    background:var(--surface-2);
+    border:1px dashed var(--border);
+    color:var(--muted);
+    padding:10px;
+    border-radius:8px;
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    transition:all 150ms ease;
+  }
+  .add-btn:hover{ color:var(--cyan); border-color:var(--cyan); background:rgba(79,209,197,0.06); }
+
+  .field-row{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-top:16px; padding-top:16px; border-top:1px solid var(--border-soft);
+  }
+  .field-row label{ font-family:var(--font-mono); font-size:12.5px; color:var(--muted); }
+  .field-row input{ width:90px; }
+  .field-row.hidden{ display:none; }
+
+  .run-btn{
+    margin-top:18px;
+    width:100%;
+    background:linear-gradient(135deg, var(--cyan), #2fb3a6);
+    border:none;
+    color:#04231F;
+    font-weight:700;
+    font-family:var(--font-mono);
+    font-size:13px;
+    letter-spacing:0.04em;
+    padding:13px;
+    border-radius:9px;
+    transition:transform 120ms ease, box-shadow 120ms ease;
+  }
+  .run-btn:hover{ transform:translateY(-1px); box-shadow:0 8px 22px rgba(79,209,197,0.25); }
+  .run-btn:active{ transform:translateY(0); }
+
+  .error-msg{
+    margin-top:12px;
+    background:rgba(251,113,133,0.08);
+    border:1px solid rgba(251,113,133,0.35);
+    color:#FCA5B1;
+    font-size:12.5px;
+    padding:10px 12px;
+    border-radius:8px;
+    font-family:var(--font-mono);
+  }
+  .error-msg.hidden{ display:none; }
+
+  /* -------- results column -------- */
+  .result-col > * + *{ margin-top:18px; }
+
+  .stat-row{ display:flex; gap:14px; flex-wrap:wrap; }
+  .stat-card{
+    flex:1 1 160px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius-md);
+    padding:16px 18px;
+  }
+  .stat-card .label{
+    font-family:var(--font-mono); font-size:11px; text-transform:uppercase;
+    letter-spacing:0.08em; color:var(--muted-2);
+  }
+  .stat-card .value{
+    font-family:var(--font-mono); font-size:28px; font-weight:700;
+    color:var(--cyan); margin-top:6px;
+  }
+  .stat-card .value small{ font-size:14px; color:var(--muted); font-weight:500; }
+
+  .gantt-wrap{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius-lg);
+    padding:20px;
+  }
+  .gantt-wrap h3{ margin-bottom:14px; }
+  .gantt-track{
+    display:flex;
+    height:44px;
+    border-radius:8px;
+    overflow:hidden;
+    gap:2px;
+  }
+  .gantt-block{
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--font-mono); font-size:12px; font-weight:700; color:#04121A;
+    min-width:2px;
+    transition:filter 150ms ease;
+    position:relative;
+  }
+  .gantt-block:hover{ filter:brightness(1.12); }
+  .gantt-axis{ position:relative; height:20px; margin-top:6px; }
+  .gantt-axis span{
+    position:absolute;
+    transform:translateX(-50%);
+    font-family:var(--font-mono); font-size:10.5px; color:var(--muted-2);
+  }
+  .gantt-axis span::before{
+    content:"";
+    position:absolute; top:-6px; left:50%;
+    width:1px; height:5px; background:var(--border);
+  }
+
+  .result-table{ width:100%; border-collapse:collapse; }
+  .result-table th, .result-table td{
+    padding:10px 12px;
+    text-align:left;
+    font-size:13px;
+    border-bottom:1px solid var(--border-soft);
+  }
+  .result-table th{
+    font-family:var(--font-mono); font-size:10.5px; text-transform:uppercase;
+    letter-spacing:0.06em; color:var(--muted-2); font-weight:600;
+  }
+  .result-table td{ font-family:var(--font-mono); color:var(--ink); }
+  .result-table tr:last-child td{ border-bottom:none; }
+  .result-table-wrap{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius-lg); padding:6px 16px; overflow-x:auto;
+  }
+
+  .empty-hint{
+    color:var(--muted-2); font-size:13px; font-family:var(--font-mono);
+    padding:30px 4px; text-align:center;
+  }
+
+  /* -------- compare tab -------- */
+  .compare-block + .compare-block{ margin-top:16px; }
+  .compare-head{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:10px;
+  }
+  .compare-head .name{ font-family:var(--font-mono); font-weight:700; font-size:13px; }
+  .compare-head .avg{ font-family:var(--font-mono); font-size:12.5px; color:var(--muted); }
+
+  .winner-banner{
+    display:flex; align-items:center; gap:12px;
+    background:rgba(52,211,153,0.08);
+    border:1px solid rgba(52,211,153,0.35);
+    border-radius:var(--radius-md);
+    padding:16px 18px;
+  }
+  .winner-banner .badge{
+    background:var(--green); color:#04231F; font-family:var(--font-mono);
+    font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px;
+    text-transform:uppercase; letter-spacing:0.05em;
+  }
+  .winner-banner p{ font-size:13.5px; color:var(--ink); }
+
+  .bars{ display:flex; flex-direction:column; gap:12px; }
+  .bar-row{ display:grid; grid-template-columns:90px 1fr 60px; align-items:center; gap:12px; }
+  .bar-row .name{ font-family:var(--font-mono); font-size:12px; color:var(--muted); }
+  .bar-track{ background:var(--surface-2); border-radius:6px; height:16px; overflow:hidden; }
+  .bar-fill{ height:100%; border-radius:6px; transition:width 500ms cubic-bezier(.2,.8,.2,1); }
+  .bar-row .val{ font-family:var(--font-mono); font-size:12px; color:var(--ink); text-align:right; }
+
+  /* =====================================================
+     FOOTER
+  ===================================================== */
+  footer{
+    border-top:1px solid var(--border-soft);
+    padding:28px 0;
+  }
+  footer .wrap{
+    display:flex; justify-content:space-between; align-items:center;
+    flex-wrap:wrap; gap:10px;
+  }
+  footer p{ font-family:var(--font-mono); font-size:12px; color:var(--muted-2); }
+</style>
+</head>
+<body>
+
+  <header class="hero">
+    <div class="wrap">
+      <span class="eyebrow">Operating Systems · Assignment 1</span>
+      <h1>Watch the CPU decide who runs next.</h1>
+      <p class="lede">
+        A working lab for <strong>FCFS</strong>, <strong>SJF</strong>, <strong>Priority</strong>, and
+        <strong>Round Robin</strong> scheduling — enter processes once, run any algorithm, and see the
+        exact execution timeline it produces.
+      </p>
+
+      <div class="hero-strip">
+        <div class="hero-strip-label">
+          <span>Sample execution — Round Robin, quantum 2</span>
+          <span class="live">● live demo</span>
+        </div>
+        <div class="hero-track" id="heroTrack"></div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+
+      <div class="section-head">
+        <h2>Scheduling console</h2>
+        <p>Edit the process table on the left, pick an algorithm above, and run it. Arrival and Priority columns only appear where the algorithm actually uses them.</p>
+      </div>
+
+      <nav class="tabs" role="tablist" id="tabs">
+        <button class="tab active" data-tab="fcfs">FCFS</button>
+        <button class="tab" data-tab="sjf">SJF</button>
+        <button class="tab" data-tab="priority">PRIORITY</button>
+        <button class="tab" data-tab="rr">ROUND ROBIN</button>
+        <button class="tab" data-tab="compare">COMPARE</button>
+      </nav>
+
+      <div class="workspace">
+        <!-- INPUT COLUMN -->
+        <div class="card">
+          <h3>Process queue</h3>
+          <table class="process-table" id="processTable">
+            <thead>
+              <tr id="tableHead"></tr>
+            </thead>
+            <tbody id="processBody"></tbody>
+          </table>
+          <button class="add-btn" id="addProcessBtn">+ Add process</button>
+
+          <div class="field-row hidden" id="quantumRow">
+            <label for="quantumInput">Time quantum</label>
+            <input type="number" id="quantumInput" class="num-input" min="1" value="2">
+          </div>
+
+          <button class="run-btn" id="runBtn">▶ Run FCFS</button>
+          <p class="error-msg hidden" id="errorMsg"></p>
+        </div>
+
+        <!-- RESULT COLUMN -->
+        <div class="result-col" id="resultCol">
+          <div class="empty-hint">Run an algorithm to see results here.</div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Dispatch — CPU Scheduling Lab</p>
+      <p>Built for Assignment 1 · CPU Scheduling Algorithms</p>
+    </div>
+  </footer>
+
+<script>
+(function(){
+  "use strict";
+
+  /* =====================================================
+     STATE
+  ===================================================== */
+  const PALETTE = ['cyan','amber','violet','rose','green','blue'];
+  const colorVar = id => `var(--${PALETTE[(id - 1) % PALETTE.length]})`;
+
+  const state = {
+    processes: [
+      { id: 1, arrival: 0, burst: 5, priority: 2 },
+      { id: 2, arrival: 1, burst: 3, priority: 1 },
+      { id: 3, arrival: 2, burst: 8, priority: 4 },
+      { id: 4, arrival: 3, burst: 6, priority: 3 }
+    ],
+    nextId: 5,
+    quantum: 2,
+    activeTab: 'fcfs'
+  };
+
+  const TAB_CONFIG = {
+    fcfs:     { label: 'Run FCFS',         arrival: true,  priority: false, quantum: false },
+    sjf:      { label: 'Run SJF',          arrival: false, priority: false, quantum: false },
+    priority: { label: 'Run Priority',     arrival: false, priority: true,  quantum: false },
+    rr:       { label: 'Run Round Robin',  arrival: false, priority: false, quantum: true  },
+    compare:  { label: 'Run Comparison',   arrival: true,  priority: true,  quantum: false }
+  };
+
+  /* =====================================================
+     ALGORITHMS
+  ===================================================== */
+  function avg(list, key){
+    return list.reduce((s, p) => s + p[key], 0) / list.length;
+  }
+
+  function fcfs(procs){
+    const list = procs.map(p => ({...p})).sort((a, b) => a.arrival - b.arrival);
+    let time = 0;
+    const gantt = [];
+    list.forEach(p => {
+      if (time < p.arrival) time = p.arrival;
+      const start = time;
+      time += p.burst;
+      p.completion = time;
+      p.turnaround = p.completion - p.arrival;
+      p.waiting = p.turnaround - p.burst;
+      gantt.push({ id: p.id, start, end: time });
+    });
+    list.sort((a, b) => a.id - b.id);
+    return { rows: list, gantt, totalTime: time, avgWT: avg(list, 'waiting'), avgTAT: avg(list, 'turnaround') };
+  }
+
+  // Q2 — burst time only, arrival assumed 0 (matches assignment spec)
+  function sjfSimple(procs){
+    const order = procs.map(p => ({...p})).sort((a, b) => a.burst - b.burst);
+    let time = 0;
+    const gantt = [];
+    order.forEach(p => {
+      const start = time;
+      time += p.burst;
+      p.completion = time;
+      p.turnaround = p.completion;
+      p.waiting = p.turnaround - p.burst;
+      gantt.push({ id: p.id, start, end: time });
+    });
+    const rows = order.slice().sort((a, b) => a.id - b.id);
+    return { rows, gantt, totalTime: time, avgWT: avg(rows, 'waiting'), avgTAT: avg(rows, 'turnaround'), order };
+  }
+
+  // Q3 — burst + priority only, arrival assumed 0 (matches assignment spec)
+  function prioritySimple(procs){
+    const order = procs.map(p => ({...p})).sort((a, b) => a.priority - b.priority);
+    let time = 0;
+    const gantt = [];
+    order.forEach(p => {
+      const start = time;
+      time += p.burst;
+      p.completion = time;
+      p.turnaround = p.completion;
+      p.waiting = p.turnaround - p.burst;
+      gantt.push({ id: p.id, start, end: time });
+    });
+    const rows = order.slice().sort((a, b) => a.id - b.id);
+    return { rows, gantt, totalTime: time, avgWT: avg(rows, 'waiting'), avgTAT: avg(rows, 'turnaround') };
+  }
+
+  // Q4 — Round Robin, arrival assumed 0 (matches assignment spec)
+  function roundRobin(procs, quantum){
+    const list = procs.map(p => ({...p, remaining: p.burst}));
+    const n = list.length;
+    let queue = list.map((_, i) => i);
+    let time = 0, done = 0;
+    const gantt = [];
+
+    while (done < n){
+      const i = queue.shift();
+      const p = list[i];
+      const run = Math.min(quantum, p.remaining);
+      const start = time;
+      time += run;
+      p.remaining -= run;
+      gantt.push({ id: p.id, start, end: time });
+
+      if (p.remaining > 0){
+        queue.push(i);
+      } else {
+        p.completion = time;
+        p.turnaround = p.completion - p.arrival;
+        p.waiting = p.turnaround - p.burst;
+        done++;
+      }
+    }
+    list.sort((a, b) => a.id - b.id);
+    return { rows: list, gantt, totalTime: time, avgWT: avg(list, 'waiting'), avgTAT: avg(list, 'turnaround') };
+  }
+
+  // Q5 helpers — arrival-aware, non-preemptive
+  function sjfArrivalAware(procs){
+    const list = procs.map(p => ({...p}));
+    const n = list.length;
+    const done = new Array(n).fill(false);
+    let time = 0, count = 0;
+    const gantt = [];
+    while (count < n){
+      let idx = -1, best = Infinity;
+      for (let i = 0; i < n; i++){
+        if (!done[i] && list[i].arrival <= time && list[i].burst < best){
+          best = list[i].burst; idx = i;
+        }
+      }
+      if (idx === -1){ time++; continue; }
+      const start = time;
+      time += list[idx].burst;
+      list[idx].completion = time;
+      list[idx].turnaround = list[idx].completion - list[idx].arrival;
+      list[idx].waiting = list[idx].turnaround - list[idx].burst;
+      gantt.push({ id: list[idx].id, start, end: time });
+      done[idx] = true; count++;
+    }
+    list.sort((a, b) => a.id - b.id);
+    return { rows: list, gantt, totalTime: time, avgWT: avg(list, 'waiting'), avgTAT: avg(list, 'turnaround') };
+  }
+
+  function priorityArrivalAware(procs){
+    const list = procs.map(p => ({...p}));
+    const n = list.length;
+    const done = new Array(n).fill(false);
+    let time = 0, count = 0;
+    const gantt = [];
+    while (count < n){
+      let idx = -1, best = Infinity;
+      for (let i = 0; i < n; i++){
+        if (!done[i] && list[i].arrival <= time && list[i].priority < best){
+          best = list[i].priority; idx = i;
+        }
+      }
+      if (idx === -1){ time++; continue; }
+      const start = time;
+      time += list[idx].burst;
+      list[idx].completion = time;
+      list[idx].turnaround = list[idx].completion - list[idx].arrival;
+      list[idx].waiting = list[idx].turnaround - list[idx].burst;
+      gantt.push({ id: list[idx].id, start, end: time });
+      done[idx] = true; count++;
+    }
+    list.sort((a, b) => a.id - b.id);
+    return { rows: list, gantt, totalTime: time, avgWT: avg(list, 'waiting'), avgTAT: avg(list, 'turnaround') };
+  }
+
+  function compareAll(procs){
+    const f = fcfs(procs);
+    const s = sjfArrivalAware(procs);
+    const p = priorityArrivalAware(procs);
+    let best = 'FCFS', bestVal = f.avgWT;
+    if (s.avgWT < bestVal){ best = 'SJF'; bestVal = s.avgWT; }
+    if (p.avgWT < bestVal){ best = 'Priority'; bestVal = p.avgWT; }
+    return { fcfs: f, sjf: s, priority: p, best, bestVal };
+  }
+
+  /* =====================================================
+     VALIDATION
+  ===================================================== */
+  function validate(tab){
+    if (state.processes.length === 0) return 'Add at least one process.';
+    for (const p of state.processes){
+      if (!Number.isFinite(p.burst) || p.burst <= 0) return `Process P${p.id}: burst time must be a positive number.`;
+      if (TAB_CONFIG[tab].arrival && (!Number.isFinite(p.arrival) || p.arrival < 0)) return `Process P${p.id}: arrival time must be zero or more.`;
+      if (TAB_CONFIG[tab].priority && (!Number.isFinite(p.priority) || p.priority < 0)) return `Process P${p.id}: priority must be zero or more.`;
+    }
+    if (TAB_CONFIG[tab].quantum && (!Number.isFinite(state.quantum) || state.quantum <= 0)) return 'Time quantum must be a positive number.';
+    return null;
+  }
+
+  /* =====================================================
+     RENDER: PROCESS INPUT TABLE
+  ===================================================== */
+  const tableHead = document.getElementById('tableHead');
+  const processBody = document.getElementById('processBody');
+  const quantumRow = document.getElementById('quantumRow');
+  const quantumInput = document.getElementById('quantumInput');
+  const runBtn = document.getElementById('runBtn');
+  const errorMsg = document.getElementById('errorMsg');
+  const resultCol = document.getElementById('resultCol');
+
+  function renderProcessTable(){
+    const cfg = TAB_CONFIG[state.activeTab];
+
+    let headHtml = '<th>PID</th>';
+    if (cfg.arrival) headHtml += '<th>Arrival</th>';
+    headHtml += '<th>Burst</th>';
+    if (cfg.priority) headHtml += '<th>Priority</th>';
+    headHtml += '<th></th>';
+    tableHead.innerHTML = headHtml;
+
+    processBody.innerHTML = state.processes.map(p => {
+      let row = `<tr data-id="${p.id}">
+        <td><span class="pid-chip" style="background:${colorVar(p.id)}">P${p.id}</span></td>`;
+      if (cfg.arrival){
+        row += `<td><input type="number" min="0" class="num-input" data-field="arrival" value="${p.arrival}"></td>`;
+      }
+      row += `<td><input type="number" min="1" class="num-input" data-field="burst" value="${p.burst}"></td>`;
+      if (cfg.priority){
+        row += `<td><input type="number" min="0" class="num-input" data-field="priority" value="${p.priority}"></td>`;
+      }
+      row += `<td><button class="remove-btn" data-remove="${p.id}" title="Remove process">×</button></td></tr>`;
+      return row;
+    }).join('');
+
+    quantumRow.classList.toggle('hidden', !cfg.quantum);
+    runBtn.textContent = '▶ ' + cfg.label.replace('Run ', 'Run ');
+  }
+
+  processBody.addEventListener('input', e => {
+    const target = e.target;
+    if (!target.matches('input[data-field]')) return;
+    const row = target.closest('tr');
+    const id = Number(row.dataset.id);
+    const field = target.dataset.field;
+    const proc = state.processes.find(p => p.id === id);
+    proc[field] = target.value === '' ? NaN : Number(target.value);
+  });
+
+  processBody.addEventListener('click', e => {
+    const btn = e.target.closest('[data-remove]');
+    if (!btn) return;
+    if (state.processes.length <= 1) return;
+    const id = Number(btn.dataset.remove);
+    state.processes = state.processes.filter(p => p.id !== id);
+    renderProcessTable();
+  });
+
+  document.getElementById('addProcessBtn').addEventListener('click', () => {
+    const lastArrival = state.processes.length ? state.processes[state.processes.length - 1].arrival : 0;
+    state.processes.push({ id: state.nextId++, arrival: lastArrival + 1, burst: 4, priority: state.processes.length + 1 });
+    renderProcessTable();
+  });
+
+  quantumInput.addEventListener('input', () => {
+    state.quantum = quantumInput.value === '' ? NaN : Number(quantumInput.value);
+  });
+
+  /* =====================================================
+     RENDER: GANTT CHART
+  ===================================================== */
+  function buildGantt(gantt, totalTime){
+    const track = document.createElement('div');
+    track.className = 'gantt-track';
+    gantt.forEach(seg => {
+      const block = document.createElement('div');
+      block.className = 'gantt-block';
+      const pct = ((seg.end - seg.start) / totalTime) * 100;
+      block.style.width = pct + '%';
+      block.style.background = colorVar(seg.id);
+      block.title = `P${seg.id}: ${seg.start} → ${seg.end}`;
+      block.textContent = pct > 5 ? `P${seg.id}` : '';
+      track.appendChild(block);
+    });
+
+    const axis = document.createElement('div');
+    axis.className = 'gantt-axis';
+    const marks = [...new Set([0, ...gantt.map(s => s.end)])];
+    marks.forEach(t => {
+      const span = document.createElement('span');
+      span.style.left = ((t / totalTime) * 100) + '%';
+      span.textContent = t;
+      axis.appendChild(span);
+    });
+
+    const wrap = document.createElement('div');
+    wrap.appendChild(track);
+    wrap.appendChild(axis);
+    return wrap;
+  }
+
+  function ganttCard(title, gantt, totalTime){
+    const card = document.createElement('div');
+    card.className = 'gantt-wrap';
+    card.innerHTML = `<h3>${title}</h3>`;
+    card.appendChild(buildGantt(gantt, totalTime));
+    return card;
+  }
+
+  /* =====================================================
+     RENDER: RESULT TABLE
+  ===================================================== */
+  function resultTable(rows, cfg){
+    const wrap = document.createElement('div');
+    wrap.className = 'result-table-wrap';
+    const table = document.createElement('table');
+    table.className = 'result-table';
+
+    let head = '<tr><th>PID</th>';
+    if (cfg.arrival) head += '<th>Arrival</th>';
+    head += '<th>Burst</th>';
+    if (cfg.priority) head += '<th>Priority</th>';
+    head += '<th>Completion</th><th>Turnaround</th><th>Waiting</th></tr>';
+
+    let body = rows.map(p => {
+      let r = `<tr><td><span class="pid-chip" style="background:${colorVar(p.id)}">P${p.id}</span></td>`;
+      if (cfg.arrival) r += `<td>${p.arrival}</td>`;
+      r += `<td>${p.burst}</td>`;
+      if (cfg.priority) r += `<td>${p.priority}</td>`;
+      r += `<td>${p.completion}</td><td>${p.turnaround}</td><td>${p.waiting}</td></tr>`;
+      return r;
+    }).join('');
+
+    table.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  function statRow(avgWT, avgTAT){
+    const row = document.createElement('div');
+    row.className = 'stat-row';
+    row.innerHTML = `
+      <div class="stat-card">
+        <div class="label">Average Waiting Time</div>
+        <div class="value">${avgWT.toFixed(2)} <small>units</small></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Average Turnaround Time</div>
+        <div class="value">${avgTAT.toFixed(2)} <small>units</small></div>
+      </div>`;
+    return row;
+  }
+
+  /* =====================================================
+     RENDER: SINGLE ALGORITHM RESULT
+  ===================================================== */
+  function renderSingle(result, title, cfg){
+    resultCol.innerHTML = '';
+    resultCol.appendChild(statRow(result.avgWT, result.avgTAT));
+    resultCol.appendChild(ganttCard(title + ' — Execution Timeline', result.gantt, result.totalTime));
+    resultCol.appendChild(resultTable(result.rows, cfg));
+  }
+
+  /* =====================================================
+     RENDER: COMPARISON
+  ===================================================== */
+  function renderCompare(result){
+    resultCol.innerHTML = '';
+
+    const banner = document.createElement('div');
+    banner.className = 'winner-banner';
+    banner.innerHTML = `
+      <span class="badge">Best</span>
+      <p><strong>${result.best}</strong> scheduling gives the lowest average waiting time
+      (${result.bestVal.toFixed(2)} units) for this process set.</p>`;
+    resultCol.appendChild(banner);
+
+    const barsCard = document.createElement('div');
+    barsCard.className = 'card';
+    barsCard.innerHTML = '<h3>Average waiting time comparison</h3>';
+    const bars = document.createElement('div');
+    bars.className = 'bars';
+    const maxVal = Math.max(result.fcfs.avgWT, result.sjf.avgWT, result.priority.avgWT, 0.0001);
+    [
+      ['FCFS', result.fcfs.avgWT, 'cyan'],
+      ['SJF', result.sjf.avgWT, 'amber'],
+      ['Priority', result.priority.avgWT, 'violet']
+    ].forEach(([name, val, color]) => {
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      row.innerHTML = `
+        <div class="name">${name}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${(val / maxVal) * 100}%; background:var(--${color})"></div></div>
+        <div class="val">${val.toFixed(2)}</div>`;
+      bars.appendChild(row);
+    });
+    barsCard.appendChild(bars);
+    resultCol.appendChild(barsCard);
+
+    const cfgFull = { arrival: true, priority: true };
+    [
+      ['FCFS', result.fcfs],
+      ['SJF', result.sjf],
+      ['Priority', result.priority]
+    ].forEach(([name, res]) => {
+      resultCol.appendChild(ganttCard(name + ' — Execution Timeline', res.gantt, res.totalTime));
+      resultCol.appendChild(resultTable(res.rows, cfgFull));
+    });
+  }
+
+  /* =====================================================
+     RUN
+  ===================================================== */
+  function run(){
+    const tab = state.activeTab;
+    const cfg = TAB_CONFIG[tab];
+    const err = validate(tab);
+    if (err){
+      errorMsg.textContent = err;
+      errorMsg.classList.remove('hidden');
+      return;
+    }
+    errorMsg.classList.add('hidden');
+
+    const procs = state.processes.map(p => ({...p}));
+
+    if (tab === 'fcfs') renderSingle(fcfs(procs), 'FCFS', cfg);
+    else if (tab === 'sjf') renderSingle(sjfSimple(procs), 'SJF (Non-Preemptive)', cfg);
+    else if (tab === 'priority') renderSingle(prioritySimple(procs), 'Priority', cfg);
+    else if (tab === 'rr') renderSingle(roundRobin(procs, state.quantum), 'Round Robin', cfg);
+    else if (tab === 'compare') renderCompare(compareAll(procs));
+  }
+
+  runBtn.addEventListener('click', run);
+
+  /* =====================================================
+     TABS
+  ===================================================== */
+  document.getElementById('tabs').addEventListener('click', e => {
+    const btn = e.target.closest('.tab');
+    if (!btn) return;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    state.activeTab = btn.dataset.tab;
+    errorMsg.classList.add('hidden');
+    renderProcessTable();
+    resultCol.innerHTML = '<div class="empty-hint">Run an algorithm to see results here.</div>';
+  });
+
+  /* =====================================================
+     HERO AMBIENT DEMO STRIP (decorative, Round Robin q=2)
+  ===================================================== */
+  function renderHeroStrip(){
+    const demoProcs = [
+      { id: 1, arrival: 0, burst: 5, priority: 2 },
+      { id: 2, arrival: 0, burst: 3, priority: 1 },
+      { id: 3, arrival: 0, burst: 8, priority: 4 }
+    ];
+    const result = roundRobin(demoProcs, 2);
+    const track = document.getElementById('heroTrack');
+    result.gantt.forEach((seg, i) => {
+      const div = document.createElement('div');
+      const pct = ((seg.end - seg.start) / result.totalTime) * 100;
+      div.style.width = pct + '%';
+      div.style.background = colorVar(seg.id);
+      div.style.animationDelay = (i * 70) + 'ms';
+      div.textContent = pct > 4 ? `P${seg.id}` : '';
+      track.appendChild(div);
+    });
+  }
+
+  /* =====================================================
+     INIT
+  ===================================================== */
+  renderProcessTable();
+  renderHeroStrip();
+  run(); // auto-run FCFS on load so the console isn't empty
+})();
+</script>
+</body>
+</html>
